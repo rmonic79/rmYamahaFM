@@ -1,0 +1,35 @@
+# ============================================================
+# NEVER commit: third-party material and build artifacts.
+# Verilator .gch files are ~158 MB each and BLOCK THE PUSH.
+# ============================================================
+
+# --- THIRD-PARTY material: manufacturer datasheets and any
+#     external core used for comparison are not part of the
+#     release and must never reach this repository ---
+reference/
+sim/oracle/
+*.pdf
+
+# --- build Verilator / C++ ---
+**/obj_*/
+**/build*/
+**/*.gch
+**/*.exe
+**/*.o
+**/*.a
+**/*.d
+
+# --- logs and markers ---
+*.log
+*.done
+*.vcd
+*.fst
+
+# --- Quartus ---
+db/
+incremental_db/
+output_files/
+*.qws
+*.rpt
+*.summary
+*_dump.txt

@@ -1,0 +1,44 @@
+`verilator_config
+// This file is part of rmYamahaFM, the Yamaha FM sound chips (OPN, OPM and OPL) in SystemVerilog.
+// Copyright (c) 2026 Umberto Parisi (rmonic79)
+//
+// rmYamahaFM is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+// License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any
+// later version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+// implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+// more details: LICENSE in the root of the repository, or <https://www.gnu.org/licenses/>.
+//
+// A commercial license, for use without the obligations of the GPL (for example in closed-source products), is
+// available from the author, who can also be contacted for other licensing needs.
+
+// Lint waivers for `make lint` (verilator --lint-only -Wall). Every rule below is a STYLE warning, not a
+// defect, and the reason is stated. The RTL is one source for the whole family: in any one configuration some
+// ports, parameters and fields have no reader by construction (the ADPCM pins on the YM2203, the stereo and
+// LFO state with three channels, the SSG fields of the top on the YM2612, the end markers of the save-state
+// group lists), and Verilator reports each of them.
+
+// several modules per file: rm_bank, rm_eg and rm_fm in rmYM2203_fm.sv; rm_adpcma / rm_adpcmb in their files
+lint_off -rule DECLFILENAME -file "*rmYM2203_fm.sv"
+lint_off -rule DECLFILENAME -file "*rmYM2203_adpcma.sv"
+lint_off -rule DECLFILENAME -file "*rmYM2203_adpcmb.sv"
+// rm_oplram and rm_opl in rmYM2203_opl.sv
+lint_off -rule DECLFILENAME -file "*rmYM2203_opl.sv"
+// the package of the field positions is imported wholesale by the FM section: that is its purpose
+lint_off -rule IMPORTSTAR -file "*rmYM2203_fm.sv"
+// the SSG sample strobe is deliberately left unconnected: the top has its own
+lint_off -rule PINCONNECTEMPTY -file "*rmYM2203.sv"
+// the feature flag F_SSG of the top shares its name with the bit position F_SSG of the package; the two are
+// never used in the same scope
+lint_off -rule VARHIDDEN -file "*rmYM2203.sv" -match "*'F_SSG'*"
+// kp_ch (CW bits) compared with an int loop index: the comparison is exact for every value of the index
+lint_off -rule WIDTHEXPAND -file "*rmYM2203_fm.sv" -match "*'kp_ch'*"
+// ADPCM blocks: the registers are declared with their power-up value and then driven by the clocked process; the
+// declared value is the power-up state (every register has both a power-up value and a reset value)
+lint_off -rule PROCASSINIT -file "*rmYM2203_adpcma.sv"
+lint_off -rule PROCASSINIT -file "*rmYM2203_adpcmb.sv"
+// line 203: the 16-bit magnitude field d_mul[18:3] assigned to the 17-bit d_mag (up to 46080 fits in 16 bits here;
+// the extra bit is the documented width of the quantity)
+lint_off -rule WIDTHEXPAND -file "*rmYM2203_adpcmb.sv" -lines 204
+// model-dependent ports, parameters, signals and bits without a reader in the configuration being linted
+lint_off -rule UNUSEDSIGNAL -file "*rmYM2203*.sv"
+lint_off -rule UNUSEDPARAM  -file "*rmYM2203*.sv"

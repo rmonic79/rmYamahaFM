@@ -1,0 +1,36 @@
+# This file is part of rmYamahaFM, the Yamaha FM sound chips (OPN, OPM and OPL) in SystemVerilog.
+# Copyright (c) 2026 Umberto Parisi (rmonic79)
+#
+# rmYamahaFM is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+# License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any
+# later version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+# implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+# more details: LICENSE in the root of the repository, or <https://www.gnu.org/licenses/>.
+#
+# A commercial license, for use without the obligations of the GPL (for example in closed-source products), is
+# available from the author, who can also be contacted for other licensing needs.
+
+set_global_assignment -name FAMILY "Cyclone V"
+set_global_assignment -name DEVICE 5CSEBA6U23I7
+set_global_assignment -name TOP_LEVEL_ENTITY rmtest
+set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files
+set_global_assignment -name LAST_QUARTUS_VERSION "17.0.0 Lite Edition"
+set_global_assignment -name SEARCH_PATH ../../rtl
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/rmYM2203_pkg.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../../rmYamahaSSG_PSG/rtl/rmYM2149.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/rmYM2203_fm.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/rmYM2203_adpcma.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/rmYM2203_adpcmb.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/rmYM2203.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rmtest.sv
+set_global_assignment -name SDC_FILE rmtest.sdc
+set_global_assignment -name VERILOG_MACRO "SYNTHESIS=1"
+# The settings that keep the operator tables and the pipeline chains out of the block memories
+# (AUTO_ROM_RECOGNITION OFF, AUTO_SHIFT_REGISTER_RECOGNITION OFF) are module attributes in the RTL, not project
+# settings: this project carries none. Verified 2026-11-25 on rmtest and rmtest_2610: 0 M10K.
+set_global_assignment -name MIN_CORE_JUNCTION_TEMP "-40"
+set_global_assignment -name MAX_CORE_JUNCTION_TEMP 100
+set_global_assignment -name TIMEQUEST_MULTICORNER_ANALYSIS ON
+set_global_assignment -name TIMEQUEST_REPORT_WORST_CASE_TIMING_PATHS ON
+set_instance_assignment -name VIRTUAL_PIN ON -to *
+set_instance_assignment -name VIRTUAL_PIN OFF -to clk
