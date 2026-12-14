@@ -15,16 +15,17 @@
 //
 // numbers (the RTL as delivered): numbers of the Yamaha manuals and of docs/09, checked directly: sample period, timer
 //   periods and status register, tone frequency and full-scale amplitude, key-off, waveform select (YM3812 only), and the
-//   four points where the core follows the manual and not the reference core (docs/09 section 11): decay and release
+//   six points where the core follows the manual and not the reference core (docs/09 section 11): decay and release
 //   speed at rates 48-63 (Table 3-6), key scaling of the rates with NOTE SEL (Table 3-2, p. 13-14), release with the times
-//   of the decay (p. 17), CSM (p. 13). Pages are PDF pages of the YM3812 application manual.
+//   of the decay (p. 17), CSM (p. 13), the KSL codes (Table 3-4, p. 16), the scale of the feedback (Table 3-8, p. 21).
+//   Pages are PDF pages of the YM3812 application manual.
 // savestate (the RTL as delivered): a random program on all the 18 operators (rhythm, tremolo, vibrato, running timers), one
 //   operator write still pending and one write pulse waiting for its cen; every word of the state is read with the chip
 //   stopped in the middle of a frame and loaded into an instance that has run ANOTHER program; the read-back must be
 //   identical and the two instances, driven by the same inputs, must then give the same sample, sample strobe, dout and
 //   irq_n at every clock. Eight scenarios (position of the stop in the frame, programs, tail). Then every word is left out
 //   of the load, one at a time: each one must be detected by at least one scenario.
-// vectors (the RTL built with -DRM_OPL_REF, which makes those four points behave as the reference core): every script
+// vectors (the RTL built with -DRM_OPL_REF, which makes those six points behave as the reference core): every script
 //   listed in <dir>/expected.txt is replayed and the stream of events of each chip (samples, irq_n edges, status reads,
 //   each with its cen number) is reduced to a CRC-32, which must be equal to the recorded one. The recorded values come
 //   from a reference implementation of the two chips, run side by side with this core on the same scripts: they are not
@@ -163,6 +164,66 @@ static void manual(Bench& b) {
         // p. 17: the decay has the same times (DR 12 down to SL 15, from the key-on), and RR 0 does not release
         { int t = fall_time(b, c, 1, 0x3FF, 0, 0, 12, 15, 15, false); snprintf(nm, sizeof nm, "%s decay, rate 48 (DR 12, block 1): samples to -72 dB", NM[c]); check(t >= 768 - 25 && t <= 768 + 25, nm, "%lld (expected %lld)", t, 768); }
         { int t = fall_time(b, c, 1, 0x3FF, 0, 0, 0, 0, 0, true); snprintf(nm, sizeof nm, "%s RR 0: no release (still sounding after 1300 samples)", NM[c]); check(t >= 1290, nm, "%lld (expected %lld)", t, 1300); }
+        // Table 3-4 (p. 16): KSL 01 = 3 dB/octave, 10 = 1.5 dB/octave, 11 = 6 dB/octave. At block 7 with F-number 3C0 the
+        // 6 dB/octave value is 42 dB, so the three codes must give, sample by sample, the output of TL 28, 14 and 56 with
+        // KSL 0 (TL has 0.75 dB steps)
+        for (int k = 1; k <= 3; k++) {
+            static const int TLQ[4] = {0, 28, 14, 56}; std::vector<int> h[2];
+            for (int v = 0; v < 2; v++) {
+                b.init(); b.reset();
+                b.wr(0x20, 0x21); b.wr(0x40, 0x3F); b.wr(0x60, 0x00); b.wr(0x80, 0x0F);
+                b.wr(0x23, 0x21); b.wr(0x43, v ? TLQ[k] : (k << 6)); b.wr(0x63, 0xF0); b.wr(0x83, 0x0F);
+                b.wr(0xC0, 0x00); b.wr(0xA0, 0xC0); b.wr(0xB0, 0x20 | (7 << 2) | 3);
+                b.smp_n(50); b.hist[c].clear(); b.keep = true; b.smp_n(300); b.keep = false; h[v] = b.hist[c];
+            }
+            int diff = (h[0].size() == h[1].size()) ? 0 : 1, mx = 0;
+            for (size_t i = 0; i < h[0].size() && i < h[1].size(); i++) { if (h[0][i] != h[1][i]) diff++; if (h[0][i] > mx) mx = h[0][i]; }
+            snprintf(nm, sizeof nm, "%s KSL %d (%s dB/octave), block 7, F-number 3C0 = TL %d", NM[c], k, k == 1 ? "3" : k == 2 ? "1.5" : "6", TLQ[k]);
+            check(diff == 0 && mx > 0, nm, "%lld different samples of 300, peak %lld", diff, mx);
+        }
+        // Table 3-8 (p. 21): FB 1..7 = pi/16 .. 4 pi for a full-scale output, that is the phase of operator 1 receives the sum
+        // of its last two outputs >> (9 - FB) (1024 = one period). Operator 1 alone at full level (CON 1; operator 2 never
+        // attacks and gives 0 in its positive half, -1 in the negative one), one phase step per sample. The sine is first read
+        // from the chip with FB 0; then, with every FB, each sample must be the sine at phase + feedback, the feedback computed
+        // from the two samples before it, for exactly one position of the two operators. The same search with the sum
+        // >> (10 - FB), the scale of the reference, must find no position
+        {
+            auto cap = [&](int fb, unsigned n) {
+                b.init(); b.reset();
+                b.wr(0x20, 0x21); b.wr(0x40, 0x00); b.wr(0x60, 0xF0); b.wr(0x80, 0x0F);
+                b.wr(0x23, 0x21); b.wr(0x43, 0x3F); b.wr(0x63, 0x00); b.wr(0x83, 0x0F);
+                b.wr(0xC0, (fb << 1) | 1); b.wr(0xA0, 0x00); b.wr(0xB0, 0x20 | (1 << 2) | 2);
+                b.smp_n(100); b.hist[c].clear(); b.keep = true; b.smp_n(n); b.keep = false; return b.hist[c];
+            };
+            std::vector<int> t = cap(0, 2200); static int S[1024]; bool tab = t.size() >= 2200; size_t n0 = 0;
+            for (size_t i = 0; tab && i + 1024 < t.size(); i++) if (t[i] != t[i + 1024]) tab = false;
+            for (size_t i = 1; tab && i < 1100; i++) if (t[i - 1] < -1 && t[i] > 0) { n0 = i; break; }
+            if (n0 == 0) tab = false;
+            for (int i = 0; tab && i < 256; i++) {                     // the -1 of operator 2 can fall on one end only
+                int a = t[n0 + i], d = t[n0 + 511 - i], s = a > d ? a : d;
+                S[i] = S[511 - i] = s; S[512 + i] = S[1023 - i] = -s - 1;
+            }
+            snprintf(nm, sizeof nm, "%s sine read from the chip (FB 0): period 1024 samples, peak", NM[c]);
+            check(tab && S[255] == 4084, nm, "%lld (expected %lld)", tab ? S[255] : -1, 4084);
+            for (int fb = 1; tab && fb <= 7; fb++) {
+                std::vector<int> h = cap(fb, 1500); int found[2] = {0, 0};
+                for (int sc = 0; sc < 2; sc++) {                       // 0: the manual, 1: the scale of the reference
+                    const int sh = 9 - fb + sc;
+                    for (int p0 = 0; p0 < 1024; p0++) for (int q0 = 0; q0 < 1024; q0++) {
+                        bool ok = h.size() >= 1500;
+                        for (size_t n = 2; ok && n < h.size(); n++) {
+                            const int z0 = (((q0 + (int)n) & 1023) >= 512) ? -1 : 0, z1 = (((q0 + (int)n - 1) & 1023) >= 512) ? -1 : 0,
+                                      z2 = (((q0 + (int)n - 2) & 1023) >= 512) ? -1 : 0;
+                            const int f = ((h[n - 1] - z1) + (h[n - 2] - z2)) >> sh;
+                            ok = (h[n] - z0) == S[(p0 + (int)n + f) & 1023];
+                        }
+                        if (ok) found[sc]++;
+                    }
+                }
+                snprintf(nm, sizeof nm, "%s feedback %d: sum of the last two outputs >> %d", NM[c], fb, 9 - fb);
+                check(found[0] == 1 && found[1] == 0, nm, "positions that fit: %lld (expected 1); with the scale of the reference: %lld", found[0], found[1]);
+            }
+        }
         // CSM (p. 13): with every channel keyed off, each overflow of timer 1 keys every slot on for one sample
         for (int csm = 0; csm < 2; csm++) {
             b.init(); b.reset();

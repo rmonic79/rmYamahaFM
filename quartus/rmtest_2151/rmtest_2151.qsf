@@ -22,6 +22,7 @@ set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/rmYM2203_fm.sv
 set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/rmYM2203_adpcma.sv
 set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/rmYM2203_adpcmb.sv
 set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/rmYM2203.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/rmYM2151.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rmtest_2151.sv
 set_global_assignment -name SDC_FILE rmtest_2151.sdc
 set_global_assignment -name VERILOG_MACRO "SYNTHESIS=1"

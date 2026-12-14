@@ -54,7 +54,7 @@ module rmtest_2151(
     logic [11:0] psnd_w;
     logic [15:0] fm_w, snd_w, l_w, r_w;
     logic [31:0] ssr_w;
-    rmYM2203 #(.MODEL("YM2151"), .HAS_SSG(0)) u_chip(
+    rmYM2151 #(.MODEL("YM2151"), .HAS_SSG(0)) u_chip(
         .rhy_start('0), .rhy_end('0),
         .clk(clk), .rst(rst_q), .cen(cen_q), .din(din_q), .addr(addr_q), .cs_n(cs_q), .wr_n(wr_q),
         .dout(dout_w), .irq_n(irq_w), .ct1(ct1_w), .ct2(ct2_w), .ioa_in(ia_q), .iob_in(ib_q), .ioa_out(ioa_w), .iob_out(iob_w), .ioa_oe(oea_w), .iob_oe(oeb_w),

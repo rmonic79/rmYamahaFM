@@ -72,7 +72,7 @@ synchronous write, `rm_oplram`); the core uses no M10K block.
 | `u_rca`, `u_rcb`, `u_rcc` | 8 + 6 + 4 | channel | `$A0` (F low), `$B0` (key, block, F high), `$C0` (feedback, connection) |
 | `u_rpg` | 20 | slot | key of the previous pass, 19-bit phase accumulator |
 | `u_reg` | 13 | slot | stored counter bit, envelope state (2 bits), envelope level (10 bits, stored inverted so that the reset value 0 is "silent") |
-| `u_rfb` | 26 | channel | the last output of operator 1 and the sum of the last two (feedback) |
+| `u_rfb` | 26 | channel | the last output of operator 1 and half the sum of the last two (feedback) |
 
 Reset: `rst` is synchronous and must last at least 32 clocks; while it is active a 5-bit counter sweeps the memories and
 writes zero in every word, and the structure takes its reset value. Every register has a defined value after reset.
@@ -110,7 +110,8 @@ These follow `docs/09` sections 5-9 literally; only the points where the hardwar
   `e += ~e >> n`, the decay `e += 1, 2, 4, 8 or 15`; the level is stored inverted, so that a memory word at zero is a
   silent operator.
 - Operator: `x = logsin + 4*EG + 32*TL + KSL + AM`; one log-sine table and one exponential table for all slots. The
-  feedback is the sum of the last two outputs of operator 1, shifted by `10 - FB`.
+  feedback is the 14-bit sum of the last two outputs of operator 1, shifted by `9 - FB` (Yamaha manual, Table 3-8); the
+  memory holds the sum without its bit 0, which no shift uses.
 - Rhythm: BD is channel 6 as a normal pair; HH, SD, TOM and CY are operators 13, 16, 14 and 17 sent directly to the
   output. HH, SD and CY replace their phase with the combinations of the phase bits of slots 13 and 17 and of the noise
   measured in `docs/09` section 9; the noise is a 23-bit shift register that steps once per slot. The rhythm enable is
@@ -169,7 +170,7 @@ Same port as the other models (`ss_addr`, `ss_wdata`, `ss_we`, `ss_rdata`; acces
 | `$140 + channel` | channel registers (`$A0`, `$B0`, `$C0` packed in 18 bits) |
 | `$160 + slot` | key of the previous pass and phase accumulator |
 | `$180 + slot` | envelope state |
-| `$1A0 + channel` | feedback history |
+| `$1A0 + channel` | feedback history: the last output of operator 1 (bits 12-0) and half the sum of the last two (bits 25-13). Until 2026-12-14 the upper field was the sum truncated to 13 bits: an image saved by that RTL loads, and the feedback of the first sample after the load is computed from the old field |
 | `$1C1`, `$1C2`, `$1C3` | with `HAS_VOL` only: the two volume products of the slot in the wait stage and the selected volume |
 | `$1C0` | bus front end: level of the previous clock, the write waiting for its `cen`, the timer write waiting for its `cen` |
 
@@ -190,25 +191,27 @@ inactive and its logic is not generated.
    negative cases (one word left out) must fail.
 4. Lint.
    The gate runs on the RTL built with `RM_OPL_REF` (zero differences required, also with the reset released at each
-   of the 72 offsets of the frame); on the RTL as delivered the randomized runs that avoid the four points of `docs/09`
-   section 11 must be at zero, and the four points are checked against the numbers of the manual in the public bench.
+   of the 72 offsets of the frame); on the RTL as delivered the randomized runs that avoid the six points of `docs/09`
+   section 11 must be at zero, and the six points are checked against the numbers of the manual in the public bench.
 5. Regression of the other models: their gates unchanged; generated simulation code and synthesis results (cells,
    memory bits, timing) identical before and after the OPL was added.
 6. Synthesis of the OPL models: cost, no M10K, the OPN section removed, `HAS_VOL = 0` equal to the core without the
    control.
 
-## 11. Measured cost and results (2026-12-10)
+## 11. Measured cost and results (2026-12-10; OPL builds and gates repeated on 2026-12-15)
 
 Quartus 17.0 Lite, Cyclone V 5CSEBA6U23I7, 96 MHz, all the ports registered at the pins (`quartus/rmtest_3812`,
-`rmtest_3526`, `rmtest_3812noss`, `rmtest_3812vol`, `rmtest_3812volk`); numbers of the chip instance.
+`rmtest_3526`, `rmtest_3812noss`, `rmtest_3812vol`, `rmtest_3812volk`); numbers of the chip instance, builds of 2026-12-15
+(after the KSL codes and the scale of the feedback were made to follow the manual; on 2026-12-10 the five builds gave
+1401.7, 1390.4, 713.1, 1489.4 and 1454.2 ALM).
 
 | build | ALM | registers | MLAB bits | M10K | DSP | setup slack 100 C / -40 C | hold slack (worst) |
 |-------|-----|-----------|-----------|------|-----|---------------------------|--------------------|
-| YM3812, savestate | 1401.7 | 975 | 3552 | 0 | 1 | +1.372 / +1.154 ns | +0.336 ns |
-| YM3526, savestate | 1390.4 | 976 | 3552 | 0 | 1 | +1.137 / +0.984 ns | +0.225 ns |
-| YM3812, `HAS_SS = 0` | 713.1 | 813 | 3456 | 0 | 1 | +1.171 / +0.930 ns | +0.234 ns |
-| YM3812, `HAS_VOL = 1`, volumes from pins | 1489.4 | 1036 | 3552 | 0 | 2 | +1.183 / +1.003 ns | +0.309 ns |
-| YM3812, `HAS_VOL = 1`, volumes tied to `8'h10` | 1454.2 | 1036 | 3552 | 0 | 2 | +0.873 / +0.793 ns | +0.333 ns |
+| YM3812, savestate | 1409.0 | 977 | 3552 | 0 | 1 | +1.394 / +1.303 ns | +0.330 ns |
+| YM3526, savestate | 1397.9 | 962 | 3552 | 0 | 1 | +1.189 / +1.468 ns | +0.315 ns |
+| YM3812, `HAS_SS = 0` | 715.5 | 815 | 3552 | 0 | 1 | +1.863 / +1.619 ns | +0.233 ns |
+| YM3812, `HAS_VOL = 1`, volumes from pins | 1479.4 | 1061 | 3552 | 0 | 2 | +0.990 / +0.773 ns | +0.315 ns |
+| YM3812, `HAS_VOL = 1`, volumes tied to `8'h10` | 1452.3 | 1035 | 3552 | 0 | 2 | +1.498 / +1.174 ns | +0.312 ns |
 
 - The OPN/OPM section is not in the netlist of the OPL models: beside `rm_opl` the chip instance has only the savestate
   output register (32 registers, 8 ALM; nothing with `HAS_SS = 0`). The registers of the I/O ports are removed.
@@ -224,6 +227,6 @@ Quartus 17.0 Lite, Cyclone V 5CSEBA6U23I7, 96 MHz, all the ports registered at t
 Gates on this RTL: differential at every clock in reference mode, 226 scripts / 8341 blocks on both models, zero
 differences (the same with `HAS_VOL = 1` at unity); volume against the volume inputs of the reference, 160 blocks,
 zero; write pulse on each of the 8 clocks of the `cen`, 859 blocks, zero; RTL as delivered: 24 randomized runs that
-avoid the four manual points, zero; savestate, 8 scenarios identical and every word detected when skipped (114 / 96
-words, 117 / 99 with `HAS_VOL = 1` and all the volumes different); stand-alone bench, 69 numbers of the manuals and 10 vectors, pass; lint, unused
+avoid the six manual points, zero; savestate, 8 scenarios identical and every word detected when skipped (114 / 96
+words, 117 / 99 with `HAS_VOL = 1` and all the volumes different); stand-alone bench, 91 numbers of the manuals and 10 vectors, pass; lint, unused
 bits only.

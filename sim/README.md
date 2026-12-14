@@ -12,7 +12,11 @@ make test_2610     # one model
 make lint          # verilator --lint-only -Wall on every model (the YM2151 too), with the waivers of lint.vlt
 ```
 
-The YM2151 has no checks in this bench yet.
+The YM2151 has a bench for its reset (added in 1.1): `make test_2151` builds `tb_rm2151.cpp` with the top `rm_top_2151.sv`
+(the `rmYM2151` wrapper alone, no reference model) and runs six checks, described at the top of the file and in
+`docs/07-opm-2151.md`, section 15: R1 power-on with no reset, R2 a reset with the clock enable stopped, R3 fifteen kinds of
+reset at sixteen phases with a voice playing, R4 the same voice after every kind of start, R5 the documented behaviour of
+the clock / clock-enable ratio, R6 the periods of timer A and timer B against the data sheet. The other behaviour of the YM2151 has no checks in this bench yet.
 
 The OPL models (YM3526 and YM3812) have a bench of their own, `tb_rmopl.cpp` with the top `rm_top_opl.sv`
 (both chips in one build, per-voice volume and save state enabled):
@@ -28,12 +32,14 @@ make test_opl      # numbers of the manuals and save state on the RTL as it is, 
 | numbers | rate key scaling: Rks = N with KSR 1, N / 4 with KSR 0, N = 2 × block + the F-Number bit chosen by NOTE SEL | manual Table 3-2 (p. 14) and p. 13, docs/09 §11.1 |
 | numbers | the decay has the times of the release; RR 0 does not release | manual p. 17, docs/09 §11.3 |
 | numbers | CSM: with no key-on written, each overflow of timer 1 keys every slot on; nothing with CSM 0 | manual p. 13, docs/09 §11.4 |
+| numbers | KSL codes: at block 7, F-Number 3C0 (42 dB at 6 dB/octave) the codes 1, 2, 3 give, sample by sample, the output of TL 28, 14, 56 with KSL 0 | manual Table 3-4 (p. 16), docs/09 §11.8 |
+| numbers | feedback: operator 1 alone at full level, one phase step per sample; the sine is read from the chip with FB 0, then with FB 1-7 every sample must be the sine at phase + (sum of the two samples before it >> (9 − FB)), for exactly one position of the two operators; no position fits with the scale of the reference (>> (10 − FB)) | manual Table 3-8 (p. 21), docs/09 §11.9 |
 | savestate | every word of the state read with the chip stopped in the middle of a frame (operator write pending, write pulse waiting for its clock enable) and loaded into an instance that has run another program: read-back identical, then sample, strobe, dout and irq identical at every clock; eight scenarios per chip; then every word left out in turn must be detected | docs/10 §9 |
 | vectors | ten recorded scripts (five random register sequences with out-of-specification bus timing, rhythm mode and timers; four with random per-voice volumes; one with a single voice at thirteen volumes): the stream of samples, interrupt edges and status reads, each with its clock-enable number, must have the recorded CRC-32 on both chips | `opl_vectors/expected.txt`, recorded from the reference |
 
 The vectors come from a reference implementation run on the same scripts, so they are replayed on the RTL
-built with `-DRM_OPL_REF`: that macro switches the four points where the core follows the Yamaha manual
-(rate key scaling, decay at rates 48-63, release, CSM) to the behaviour of the reference, and nothing else.
+built with `-DRM_OPL_REF`: that macro switches the six points where the core follows the Yamaha manual
+(rate key scaling, decay at rates 48-63, release, CSM, KSL codes, scale of the feedback) to the behaviour of the reference, and nothing else.
 The numbers and the save state run on the RTL as it is delivered.
 
 The exit code is non-zero on any FAIL. Every check prints its id, PASS or FAIL, the measured

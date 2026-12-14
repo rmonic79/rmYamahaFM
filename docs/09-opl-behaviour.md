@@ -103,14 +103,15 @@ Relative to `A = C_q + 4s - 4` of the pass that uses the value:
 - Waveforms (YM3812 with `$01` bit 5 set; WS uses 2 bits): 0 = `m`, one's-complemented in the negative half; 1 = `m`
   in the positive half, 0 in the negative; 2 = `m` in both halves; 3 = `m` in the first quarter of each half, 0
   elsewhere. A silent operator therefore outputs 0 or -1.
-- Feedback (operator 1): `f = (o1[n-1] + o1[n-2])` truncated to 13 bits signed, `>> (10 - FB)` (0 when FB = 0), added
-  to the phase. Modulation (CON = 0): operator 2 phase += operator 1 output of the same pass (no shift).
+- Feedback (operator 1), in the reference: `f = (o1[n-1] + o1[n-2])` truncated to 13 bits signed, `>> (10 - FB)` (0 when
+  FB = 0), added to the phase. The core follows the manual instead: the 14-bit sum `>> (9 - FB)` (section 11, point 9).
+  Modulation (CON = 0): operator 2 phase += operator 1 output of the same pass (no shift).
 - Channel output: operator 2, plus operator 1 when CON = 1.
 
 ## 7. Level terms `[MEASURED]`
 
 - TL: 32 table units per step. KSL: `max(0, ROM[F >> 6] - 8 * (7 - block)) * 32`, shifted right by `3 - KSL`
-  (KSL = 1 -> /4, 2 -> /2, 3 -> /1; 0 = none), `ROM = 0,24,32,37,40,43,45,47,48,50,51,52,53,54,55,56`.
+  (in the reference KSL = 1 -> /4, 2 -> /2, 3 -> /1; 0 = none; the core follows the manual: 1 -> /2, 2 -> /4, section 11, point 8), `ROM = 0,24,32,37,40,43,45,47,48,50,51,52,53,54,55,56`.
 - Tremolo: counter `n = (cnt >> 6) mod 210`; `t = n` for `n <= 104`, `210 - n` above; value `t >> 3` (0..13), times 16
   table units with depth 1, times 4 with depth 0. Period 13440 samples (3.70 Hz).
 - SL: `32 * SL` envelope steps, SL = 15 -> 992.
@@ -197,10 +198,10 @@ section 11.)
 
 ## 11. Where the reference departs from the Yamaha manual
 
-Decided on 2026-12-09: on points 1-4 the core follows the **manual**; the reference stays the term of comparison for
-everything else. The behaviour of the reference on those four points is kept in the RTL under the macro `RM_OPL_REF`
+Decided on 2026-12-09: on points 1-4 the core follows the **manual**; on 2026-12-15 also on points 8 and 9. The
+reference stays the term of comparison for everything else. The behaviour of the reference on those six points is kept in the RTL under the macro `RM_OPL_REF`
 (bench only): with it the differential gate is at zero everywhere; without it the differences are the ones listed here
-and nothing else (the randomized runs `neu_*`, which never touch the four points, are at zero without the macro).
+and nothing else (the randomized runs `neu_*`, which never touch the six points, are at zero without the macro).
 
 1. Rate key scaling. Manual (YM3812 application manual p. 13-14, Table 3-2; pages are PDF pages, as in `docs/08-opl-sources.md`): `RATE = 4 x R + Rks`, `Rks = N` with
    KSR = 1 and `N / 4` with KSR = 0, `N = 2 x block + F-number bit`, the second bit from the MSB with NOTE SEL = 0 and
@@ -225,6 +226,18 @@ and nothing else (the randomized runs `neu_*`, which never touch the four points
    `cen`; during reset the output is zero and no spurious sample follows power-up.
 6. Out-of-spec bus timing loses or delays writes with the rules of section 3. **Core: as the reference.**
 7. Tremolo 3.70 Hz and vibrato 6.07 Hz (the manual: 3.7 Hz and 6.4 Hz). **Core: as the reference.**
+8. KSL codes. Manual (p. 16, Table 3-4): KSL 01 = 3 dB/octave, 10 = 1.5 dB/octave, 11 = 6 dB/octave. Reference: 01 =
+   1.5 dB/octave, 10 = 3 dB/octave (section 7). **Core: manual.**
+9. Scale of the feedback. Manual (p. 21, Table 3-8): FB 1..7 = modulation factor pi/16, pi/8, pi/4, pi/2, pi, 2 pi, 4 pi.
+   For a full-scale output of operator 1 (4084; 1024 phase steps are one period) that is the sum of its last two outputs
+   `>> (9 - FB)`. Reference: the sum truncated to 13 bits (it changes sign when two consecutive outputs together exceed
+   the full scale of one) and `>> (10 - FB)`, half the modulation of the manual (section 6). **Core: manual**, with the
+   sum on 14 bits. `[CHOICE]` the manual gives the factor only: the outputs summed are the last two, as in the reference.
+
+Points 8 and 9 were added on 2026-12-15. They were found on the music of a game: the same register writes, voice by
+voice, on the core and on an independent software implementation of the chip, which follows the manual on both. With
+the two points as the manual the voices that differed agree (for example, a voice with FB 6 went from a correlation of
+0.66 to 0.98, and its third-octave bands from 8.2 dB rms of difference to 0.6 dB).
 
 ## 12. Probe families of the differential bench
 
@@ -234,7 +247,7 @@ rate scaling (`erks`), KSL (`eksl*`), LFO (`lam`, `lvib*`, `f2`), mix (`xmix`), 
 (`gap*`, `dd`, `intr_*`, `lw`, `pw_*`, `px`, `pg*`, `tw`), rhythm (`rhy*`, `rh_*`, `rph`, `rk`, `rcf`, `wrk_*`, `wren*`),
 timers (`tim`, `tm_*`), randomized runs (`rnd_*`), per-channel volume (`volp`, `vol_*`), write pulse on each clock of
 the `cen` with the outputs compared at every clock (`wo_*`, `wt_*`), reset released at each offset of the frame (`rsta`,
-`rsb_*`), randomized runs that never touch the four points of section 11 (`neu_*`).
+`rsb_*`), randomized runs that never touch the six points of section 11 (`neu_*`).
 
 ## 13. Per-channel volume inputs of the reference `[MEASURED]`
 

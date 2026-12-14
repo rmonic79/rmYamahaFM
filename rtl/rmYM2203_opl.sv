@@ -59,8 +59,9 @@ module rm_opl #(parameter bit OPL2 = 1'b1, parameter bit HAS_SS = 1'b1, paramete
 `include "rmYM2203_tables.svh"
 
     // REF = 1 only in the benches that replay vectors recorded from the reference (macro RM_OPL_REF): rate key scaling, decay at
-    // rates 48 and above, release and CSM as the reference, so that everything else compares at zero differences. In any other use
-    // REF = 0: those four points follow the Yamaha manual (docs/08 section 3, docs/09 section 11)
+    // rates 48 and above, release, CSM, the KSL codes and the scale of the feedback as the reference, so that everything else
+    // compares at zero differences. In any other use REF = 0: those six points follow the Yamaha manual (docs/08 section 3,
+    // docs/09 section 11)
 `ifdef RM_OPL_REF
     localparam bit REF = 1'b1;
 `else
@@ -398,10 +399,11 @@ module rm_opl #(parameter bit OPL2 = 1'b1, parameter bit HAS_SS = 1'b1, paramete
     always_comb begin
         ksl_b = {1'b0, ksl_rom(k2_f[9:6])} - {1'b0, ~k2_blk, 3'b000};        // ROM - 8 * (7 - block)
         ksl_v = ksl_b[6] ? 12'd0 : {1'b0, ksl_b[5:0], 5'd0};
+        // manual Table 3-4 (p. 16): KSL 01 = 3 dB/octave, 10 = 1.5 dB/octave, 11 = 6 dB/octave; the reference has 01 and 10 exchanged
         unique case (r.o2r[9:8])
             2'd0: lvl_c = 12'd0;
-            2'd1: lvl_c = ksl_v >> 2;
-            2'd2: lvl_c = ksl_v >> 1;
+            2'd1: lvl_c = REF ? (ksl_v >> 2) : (ksl_v >> 1);
+            2'd2: lvl_c = REF ? (ksl_v >> 1) : (ksl_v >> 2);
             default: lvl_c = ksl_v;
         endcase
         lvl_c = lvl_c + {1'b0, r.o2r[15:10], 5'd0};
@@ -427,22 +429,16 @@ module rm_opl #(parameter bit OPL2 = 1'b1, parameter bit HAS_SS = 1'b1, paramete
     // operator
     logic [3:0] s5ch;  assign s5ch = ch_of(r.s5);
     logic       s5op2; assign s5op2 = op2_of(r.s5);
-    // the feedback memory holds the last output of operator 1 and the SUM of the last two (computed at the write: the adder is
-    // not in the path of the phase)
-    logic [12:0] fb_h0, fb_s; logic [9:0] fb_v;
+    // the feedback memory holds the last output of operator 1 and HALF the sum of the last two: the sum has 14 bits and its
+    // bit 0 is never used (computed at the write: the adder is not in the path of the phase). Manual Table 3-8 (p. 21): FB 1..7
+    // = pi/16 .. 4 pi for a full-scale output, that is the sum >> (9 - FB). The reference wraps the sum at 13 bits and shifts
+    // it by 10 - FB, half the modulation of the manual
+    logic [12:0] fb_h0, fb_s, fb_x; logic [9:0] fb_v;
     always_comb begin
         fb_h0 = rfb_rd[12:0];
         fb_s  = rfb_rd[25:13];
-        unique case (r.fb5)
-            3'd0: fb_v = 10'd0;
-            3'd1: fb_v = {{6{fb_s[12]}}, fb_s[12:9]};
-            3'd2: fb_v = {{5{fb_s[12]}}, fb_s[12:8]};
-            3'd3: fb_v = {{4{fb_s[12]}}, fb_s[12:7]};
-            3'd4: fb_v = {{3{fb_s[12]}}, fb_s[12:6]};
-            3'd5: fb_v = {{2{fb_s[12]}}, fb_s[12:5]};
-            3'd6: fb_v = {fb_s[12], fb_s[12:4]};
-            default: fb_v = fb_s[12:3];
-        endcase
+        fb_x  = REF ? {fb_s[11], fb_s[11:0]} : fb_s;
+        fb_v  = (r.fb5 == 3'd0) ? 10'd0 : 10'($signed(fb_x) >>> ((REF ? 4'd9 : 4'd8) - {1'b0, r.fb5}));
     end
     logic nomod; assign nomod = r.con5 | (r.rk5 & r.ren85 & (s5ch >= 4'd7));
     logic [9:0] oph_c; assign oph_c = r.ph5 + (s5op2 ? (nomod ? 10'd0 : r.out8[9:0]) : fb_v);
@@ -583,7 +579,7 @@ module rm_opl #(parameter bit OPL2 = 1'b1, parameter bit HAS_SS = 1'b1, paramete
     assign c_reg_we = (p4 == 2'd0);
     // feedback history of the channel in R5: read in the window, written when operator 1 comes out
     assign c_rfb_a  = {1'b0, s5ch};
-    assign c_rfb_wd = {r.oout + fb_h0, r.oout};
+    assign c_rfb_wd = {13'(({r.oout[12], r.oout} + {fb_h0[12], fb_h0}) >> 1), r.oout};
     assign c_rfb_we = st & ~s5op2;
 
     // ---------------------------------------------------------------- next state

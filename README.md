@@ -1,6 +1,6 @@
 # rmYamahaFM — the Yamaha FM sound chips (OPN, OPM and OPL) in SystemVerilog
 
-![version](https://img.shields.io/badge/version-1.0-blue) [![license](https://img.shields.io/badge/license-GPL--3.0--or--later-green)](LICENSE)
+![version](https://img.shields.io/badge/version-1.1-blue) [![license](https://img.shields.io/badge/license-GPL--3.0--or--later-green)](LICENSE)
 
 A from-scratch FPGA implementation of Yamaha's OPN family of FM sound chips — YM2203, YM2612,
 YM2610 and YM2608 — of the YM2151 (OPM) and of the YM3812 (OPL2) and YM3526 (OPL), written from the manufacturer's documentation and
@@ -35,7 +35,7 @@ which this core instantiates.
 | **YM2610 (OPNB)** | 4 FM channels (channel mask), SSG, ADPCM-A (6 voices), ADPCM-B | **done.** 65 probes identical to the reference, 6 corner cases declared |
 | **YM2608 (OPNA)** | 6 FM channels, SSG, I/O ports, prescaler, ADPCM-B, rhythm section | **done.** No reference exists for this part; verified against this project's own YM2610 and the manual |
 | **YM2151 (OPM)** | 8 FM channels, stereo, LFO, noise, timers | **done.** Compared with the reference sample by sample, open points declared; almost nothing of its behaviour has a manufacturer source (`docs/07-opm-2151.md`) |
-| **YM3812 (OPL2)**, **YM3526 (OPL)** | 9 FM channels of 2 operators, rhythm mode, tremolo and vibrato, timers; waveform select on the YM3812; optional per-voice volume | **done.** Identical to the reference at every clock (sample, sample strobe, interrupt, status), except on four points where the reference departs from the Yamaha manual and the core follows the manual (`docs/09-opl-behaviour.md`, section 11) |
+| **YM3812 (OPL2)**, **YM3526 (OPL)** | 9 FM channels of 2 operators, rhythm mode, tremolo and vibrato, timers; waveform select on the YM3812; optional per-voice volume | **done.** Identical to the reference at every clock (sample, sample strobe, interrupt, status), except on six points where the reference departs from the Yamaha manual and the core follows the manual (`docs/09-opl-behaviour.md`, section 11) |
 
 Every model is one configuration of the same core, and adding one has never moved another: the
 YM2203 stayed identical row by row in simulation and to the digit in the fit report while the
@@ -69,11 +69,11 @@ corners 100 °C / −40 °C.
 | `rmtest_2610` | YM2610, save state inside | 5,559 | **0** | **3** | +0.795 / +0.375 ns |
 | `rmtest_2610noss` | YM2610, save state removed | 3,019 | 0 | 3 | +1.063 / +0.626 ns |
 | `rmtest_2608` | YM2608, save state inside | 5,924 | 0 | 3 | +0.678 / +0.495 ns |
-| `rmtest_2151` | YM2151, save state inside | 3,826 | 0 | 1 | +0.866 / +0.814 ns |
-| `rmtest_3812` | YM3812, save state inside | 1,402 | **0** | 1 | +1.372 / +1.154 ns |
-| `rmtest_3526` | YM3526, save state inside | 1,390 | 0 | 1 | +1.137 / +0.984 ns |
-| `rmtest_3812noss` | YM3812, save state removed | 713 | 0 | 1 | +1.171 / +0.930 ns |
-| `rmtest_3812vol` | YM3812, save state inside, per-voice volume (`HAS_VOL = 1`) | 1,489 | 0 | 2 | +1.183 / +1.003 ns |
+| `rmtest_2151` | YM2151 through the `rmYM2151` wrapper, save state inside | 3,835 | 0 | 1 | +0.538 / +0.751 ns |
+| `rmtest_3812` | YM3812, save state inside | 1,409 | **0** | 1 | +1.394 / +1.303 ns |
+| `rmtest_3526` | YM3526, save state inside | 1,398 | 0 | 1 | +1.189 / +1.468 ns |
+| `rmtest_3812noss` | YM3812, save state removed | 716 | 0 | 1 | +1.863 / +1.619 ns |
+| `rmtest_3812vol` | YM3812, save state inside, per-voice volume (`HAS_VOL = 1`) | 1,479 | 0 | 2 | +0.990 / +0.773 ns |
 
 Hold slack is positive on every project (+0.10 ns or better). The exact numbers behind each
 row, with the RTL tag of each build, are in `STATUS.md`.
@@ -93,8 +93,9 @@ M10K. The `romstyle` attribute alone is not enough: Quartus 17 ignores it on the
 from `case` statements (measured: two M10K).
 
 The rows of `rmtest` and `rmtest_2610` are the builds of 2026-11-25, with the recognition settings in the
-source and no project setting; `rmtest_2151` is the build of 2026-11-29 and the `rmtest_3812*` / `rmtest_3526` rows
-are the builds of 2026-12-10, done the same way; the other rows were measured earlier with the same settings in the
+source and no project setting; `rmtest_2151` is the build of 2026-12-14 on the RTL of release 1.1, with the wrapper (3,826 ALMs and
++0.866 / +0.814 ns without it, build of 2026-11-29) and the `rmtest_3812*` / `rmtest_3526` rows
+are the builds of 2026-12-15 (after the correction of the KSL codes and of the feedback), done the same way; the other rows were measured earlier with the same settings in the
 `.qsf`, which is the same function. In the OPL builds the OPN/OPM section is not in the netlist at all, and with
 `HAS_VOL = 0` (the default) the volume control costs nothing.
 
@@ -242,7 +243,9 @@ algorithms and the limiter, the envelope, the CH3 mode, the SSG inside the chip,
 DAC, the ADPCM-A/rhythm and ADPCM-B laws, the save state with a negative control, and
 determinism. `sim/README.md` lists every check with its source. It covers the four OPN models and, with a
 bench of their own (`make test_opl`), the two OPL models: the numbers of the Yamaha manuals, the save state
-with every word left out in turn, and vectors recorded from the reference. The YM2151 is linted but has no
+with every word left out in turn, and vectors recorded from the reference. The YM2151 has, since 1.1, a reset bench
+(`make test_2151`: power-on with no reset, every kind of reset, clock / clock-enable ratios and the timer
+periods); it is linted and has no
 checks in the public bench yet.
 
 ### Where this core and the reference differ
@@ -268,12 +271,13 @@ references **disagree with each other**, so neither is the target and the manual
 On the YM2151 the open points are in `docs/07-opm-2151.md`, section 14: among them, the CSM bit is stored
 without effect, because the reference ignores it and no source describes it.
 
-On the **YM3812 and YM3526** the core differs from the reference on purpose in four points, where the
+On the **YM3812 and YM3526** the core differs from the reference on purpose in six points, where the
 reference departs from the Yamaha manual and the manual is followed: the key scaling of the envelope rates
-(with NOTE SEL), the decay and release speed at rates 48-63, the release rate, and CSM. Each one is
+(with NOTE SEL), the decay and release speed at rates 48-63, the release rate, CSM, the KSL codes and the
+scale of the feedback. Each one is
 described in `docs/09-opl-behaviour.md`, section 11, with the page of the manual, and checked against the
 numbers of the manual in the public bench. Everything else is identical to the reference: the macro
-`RM_OPL_REF`, used only by the benches, switches those four points to the behaviour of the reference so
+`RM_OPL_REF`, used only by the benches, switches those six points to the behaviour of the reference so
 that the rest can be compared at zero differences.
 
 Another open point is the pitch of the SSG inside the chip. The tone toggles every 16 TP cycles
@@ -287,7 +291,8 @@ section 4 has the details, and the SSG repository defers to this one for the dec
 cd sim
 make test          # the four OPN models and the OPL models: a Verilator build of some minutes each, then the runs
 make test_opl      # the OPL models alone (numbers of the manuals, save state, recorded vectors)
-make lint          # verilator --lint-only -Wall on every model, the YM2151 and the OPL models included
+make test_2151     # the YM2151 reset bench (the rmYM2151 wrapper), about a minute
+make lint          # verilator --lint-only -Wall on every model, the YM2151, its wrapper and the OPL models included
 ```
 
 The SSG repository must be cloned beside this one (`../rmYamahaSSG_PSG`). The measurement
@@ -296,6 +301,23 @@ numbers are read from the fit report ("Fitter Resource Utilization by Entity") a
 summary.
 
 ## Using the core
+
+**The YM2151 is instantiated through its wrapper since release 1.1**: `rmYM2151 #(.MODEL("YM2151"), .HAS_SSG(1'b0)) u_chip (...)`,
+same ports and parameters as below (`rtl/rmYM2151.sv` beside the other files). The wrapper holds the chip in reset until it
+has seen 127 clock enables from the start of the reset and from power-on: without it the YM2151 model needs a reset at
+least 80 clock enables long, given while the clock enable runs, and plays at full scale after power-on until it gets one.
+With such a reset the outputs are identical at every clock, and the save-state map is the same (`docs/07-opm-2151.md`,
+section 15). The other models are instantiated as before.
+
+Release 1.1 also corrects the period of timer A of the YM2151, which was one step (64 chip clocks) longer than the data
+sheet says: a program that uses it as its time base ran 0.45 % slow at the usual setting. One expression in
+`rmYM2203.sv`, constant for the other models (`docs/07-opm-2151.md`, section 16).
+
+Release 1.1 also corrects two points of the YM3812 and YM3526 (2026-12-15), where the core followed the reference
+against the Yamaha manual: the KSL codes 01 and 10 were exchanged (the manual: 01 = 3 dB/octave, 10 = 1.5 dB/octave)
+and the feedback of operator 1 had half the depth of the manual (FB 7 = 4 pi for a full-scale output), with a sum
+that changed sign at high levels. Instruments with feedback or with KSL 1 or 2 sound different from before
+(`docs/09-opl-behaviour.md`, section 11, points 8 and 9). Only `rtl/rmYM2203_opl.sv` changes; the save-state map is the same.
 
 ```systemverilog
 rmYM2203 #(.MODEL("YM2203")) u_chip (        // "YM2203", "YM2612", "YM2610", "YM2610B", "YM2608", "YM2151", "YM3812", "YM3526" (the last three with HAS_SSG = 0)

@@ -268,7 +268,10 @@ module rmYM2203 #(parameter string MODEL = "YM2203", parameter bit HAS_SSG = 1, 
     // timer A: load and increment in the same step; 1024 = overflow (flag and reload)
     logic [10:0] ca_n;
     // 2151: the step of the load does not count (probe D7: with the load counting, the first IRQ came 64 cen early)
-    assign ca_n = pend_a ? ({1'b0, na} + (IS_2151 ? 11'd0 : 11'd1)) : (ca + 11'd1);
+    // YM2151: the load written by the CPU does not count a step (first overflow as measured on the reference), the reload
+    // after an overflow does, as on the OPN: ca[10] is still set at that step. Period = 1024 - NA steps (data sheet:
+    // TA = 64 x (1024 - NA) / clock). Up to 1.0 the reload did not count and the period was one step longer.
+    assign ca_n = pend_a ? ({1'b0, na} + ((IS_2151 && !ca[10]) ? 11'd0 : 11'd1)) : (ca + 11'd1);
     logic clr_a_now, clr_b_now, p27_arm, p27_v, p27_clr; logic [1:0] p27_d;
     assign p27_clr = (cit == 4'd1);
     always_ff @(posedge clk)

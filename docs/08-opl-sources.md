@@ -123,7 +123,7 @@ for AM.
 ## 6. Closed list of what the documents do not say `[NO MANUFACTURER SOURCE]`, to measure at the pins
 
 1. Sine and exponential tables, operator arithmetic, output scale of an operator `[FAMILY]` (the OPN tables of this core,
-   to confirm), feedback arithmetic (which samples are averaged, scale of FB).
+   to confirm), feedback arithmetic (which samples are summed; Table 3-8 gives the modulation factor only).
 2. Phase: width of the accumulator, how MUL 1/2 and the block shift round, exact vibrato (which F-number bits, step
    pattern, period in samples).
 3. Envelope: the counter and the step pattern per rate (Table 3-6 gives times only), attack curve, key scaling number N,

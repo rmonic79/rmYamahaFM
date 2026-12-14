@@ -20,7 +20,9 @@
 #                    state on the RTL as it is (obj_opl), the recorded vectors of opl_vectors/ on the RTL built with
 #                    -DRM_OPL_REF (obj_opl_ref; see docs/09-opl-behaviour.md section 11). The save state part takes a few
 #                    minutes. `make test` runs it after the four models
-#   make lint        Verilator --lint-only of the RTL, every model (the YM2151 too, which has no checks here), with the
+#   make test_2151   the reset and timer bench of the YM2151 (the rmYM2151 wrapper: power-on, every kind of reset,
+#                    clock / cen ratios, timer periods)
+#   make lint        Verilator --lint-only of the RTL, every model and the rmYM2151 wrapper, with the
 #                    waivers of lint.vlt
 #   make clean       remove the build directories
 VERILATOR ?= verilator
@@ -39,8 +41,10 @@ OPLFLAGS  := --cc --exe --build -j 0 -O3 -Wall -Wno-fatal --top-module rm_top_op
 TESTS     := $(addprefix test_,$(MODELS))
 BINS      := $(foreach m,$(MODELS),obj_$(m)/Vrm)
 OPLBINS   := obj_opl/Vrm_top_opl obj_opl_ref/Vrm_top_opl
+F2151     := --cc --exe --build -j 0 -O3 -Wall -Wno-fatal --top-module rm_top_2151 -I$(RTL_DIR) lint.vlt \
+             --x-assign 0 --x-initial 0 -CFLAGS "-O2 -std=c++17" -LDFLAGS "-static -static-libgcc -static-libstdc++"
 
-.PHONY: test build lint clean test_opl $(TESTS)
+.PHONY: test build lint clean test_opl test_2151 $(TESTS)
 test: $(BINS) $(OPLBINS)
 	@rc=0; for m in $(MODELS); do ./obj_$$m/Vrm || rc=1; done; \
 	./obj_opl/Vrm_top_opl numbers || rc=1; ./obj_opl/Vrm_top_opl savestate || rc=1; \
@@ -49,6 +53,10 @@ test: $(BINS) $(OPLBINS)
 test_opl: $(OPLBINS)
 	@rc=0; ./obj_opl/Vrm_top_opl numbers || rc=1; ./obj_opl/Vrm_top_opl savestate || rc=1; \
 	./obj_opl_ref/Vrm_top_opl vectors opl_vectors || rc=1; exit $$rc
+test_2151: obj_2151/Vrm_top_2151
+	./obj_2151/Vrm_top_2151
+obj_2151/Vrm_top_2151: $(RTL) $(RTL_DIR)/rmYM2151.sv rm_top_2151.sv tb_rm2151.cpp lint.vlt
+	$(VERILATOR) $(F2151) --Mdir obj_2151 rm_top_2151.sv $(RTL) $(RTL_DIR)/rmYM2151.sv tb_rm2151.cpp
 $(TESTS): test_%: obj_%/Vrm
 	./obj_$*/Vrm
 build: $(BINS) $(OPLBINS)
@@ -62,5 +70,6 @@ lint:
 	for m in $(LINT); do \
 	  $(VERILATOR) --lint-only -Wall --no-std --no-std-waiver -I$(RTL_DIR) --top-module rmYM2203 -GMODEL="\"YM$$m\"" lint.vlt $(RTL) || exit 1; \
 	done
+	$(VERILATOR) --lint-only -Wall --no-std --no-std-waiver -I$(RTL_DIR) --top-module rmYM2151 lint.vlt $(RTL) $(RTL_DIR)/rmYM2151.sv
 clean:
-	rm -rf $(foreach m,$(MODELS),obj_$(m)) obj_opl obj_opl_ref
+	rm -rf $(foreach m,$(MODELS),obj_$(m)) obj_opl obj_opl_ref obj_2151

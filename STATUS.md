@@ -1,6 +1,6 @@
 # Status — rmYamahaFM
 
-Updated 2026-12-10. Every number below was measured; the RTL tag of each Quartus build is given
+Updated 2026-12-15 (release 1.1). Every number below was measured; the RTL tag of each Quartus build is given
 where it differs from the current one.
 
 ## 1. The models
@@ -15,7 +15,7 @@ where it differs from the current one.
 | `YM2608` | 6 | SSG, I/O ports, prescaler, rhythm (ROM as an input), ADPCM-B, `$29`/`$110`, status 1 | complete from the manual | no reference exists: 6 probes against this project's YM2610 and the manual, 2 negative controls; save state 379 words |
 | `YMF288` | 6 | as the 2608 without ADPCM-B and ports | declared | not measured |
 | `YM2151` | 8 | stereo, LFO, noise, timers, CT1/CT2 (no SSG, no ADPCM) | complete, open points declared | docs/07-opm-2151.md §13: probes D1-D44 identical on the RTL of 2026-11-29 except the declared cases; noise block rewritten after that: 28 cases x 2 LFRQ values identical on the current RTL, model of the block 998 runs identical; save state 597 words, 1,337,897 clocks at 96 MHz identical |
-| `YM3812`, `YM3526` | 9 (two operators each) | rhythm mode, tremolo, vibrato, timers; waveform select on the YM3812; optional per-voice volume (`HAS_VOL`) | complete | compared at every clock (sample, sample strobe, `irq_n`, `dout`) with the four points of docs/09-opl-behaviour.md §11 switched to the reference (`RM_OPL_REF`): 226 scripts, 8,341 blocks on both models, 0 differences, including the write pulse on each clock of the chip clock period (859 blocks) and the reset released at each of the 72 offsets of the frame; per-voice volume against the volume inputs of the reference, 160 blocks, 0 differences; on the RTL as delivered, 24 random runs that avoid the four points, 0 differences; save state 114 / 96 words (117 / 99 with `HAS_VOL`), every word detected when left out |
+| `YM3812`, `YM3526` | 9 (two operators each) | rhythm mode, tremolo, vibrato, timers; waveform select on the YM3812; optional per-voice volume (`HAS_VOL`) | complete | compared at every clock (sample, sample strobe, `irq_n`, `dout`) with the six points of docs/09-opl-behaviour.md §11 switched to the reference (`RM_OPL_REF`): 226 scripts, 8,341 blocks on both models, 0 differences, including the write pulse on each clock of the chip clock period (859 blocks) and the reset released at each of the 72 offsets of the frame; per-voice volume against the volume inputs of the reference, 160 blocks, 0 differences; on the RTL as delivered, 24 random runs that avoid the six points, 0 differences; save state 114 / 96 words (117 / 99 with `HAS_VOL`), every word detected when left out |
 
 ## 2. The public bench (`sim/`, Verilator, no external core)
 
@@ -36,15 +36,15 @@ they had before, and from that commit to the current one the C++ Verilator gener
 models is identical, file for file (paths and line numbers of assertion messages aside). The public bench
 has no YM2151 checks.
 
-`make lint`, current RTL, 2026-12-10: no warning on the seven models (2203, 2612, 2610, 2608, 2151, 3812, 3526) with
+`make lint`, current RTL, 2026-12-15: no warning on the seven models (2203, 2612, 2610, 2608, 2151, 3812, 3526) with
 the waivers of `lint.vlt`.
 
 The OPL models have their own bench (`make test_opl`, `sim/tb_rmopl.cpp`, both chips in one build). Results of
-2026-12-10 on the current RTL:
+2026-12-15 on the current RTL:
 
 | Part | RTL | Result |
 |---|---|---|
-| numbers of the manuals (sample period, timers and status, tone, peaks, key-off, waveform select; decay and release at rates 48-63, rate key scaling with NOTE SEL, release = decay, RR 0, CSM) | as delivered | **69 PASS, 0 FAIL** |
+| numbers of the manuals (sample period, timers and status, tone, peaks, key-off, waveform select; decay and release at rates 48-63, rate key scaling with NOTE SEL, release = decay, RR 0, CSM; the three KSL codes against the equivalent TL; the feedback of operator 1 at FB 1-7, each sample computed from the two before it) | as delivered | **91 PASS, 0 FAIL** |
 | save state (8 scenarios per chip, then every word left out in turn: 99 of 99 on the YM3526, 117 of 117 on the YM3812) | as delivered | **18 PASS, 0 FAIL** |
 | vectors recorded from the reference (10 scripts, both chips) | built with `-DRM_OPL_REF` | **10 PASS, 0 FAIL** |
 
@@ -69,13 +69,15 @@ real chip settles it. No program for those chips is known to write the three add
 | `rmtest_2610` | YM2610, save state | 2026-11-25 (recognition settings in the source, none in the `.qsf`; tournament selection) | 5559.4 | ADPCM-A 1758.6, SSG 474.1, the rest FM and ADPCM-B | 4950 | **0** | **3** | **+0.795 / +0.375 ns** (the build before the tournament: +0.321 / −0.086; earlier builds +0.750 / +0.490 and +0.041) | +0.247 |
 | `rmtest_2610noss` | YM2610, `HAS_SS = 0` | 2026-10-07 | 3019 | chip 2838: ADPCM-A 800, SSG 209 | — | 0 | 3 | +1.063 / +0.626 | +0.241 |
 | `rmtest_2608` | YM2608, save state | 2026-10-07 | 5924 | chip 5511: FM ~2300, rhythm 1628, ADPCM-B ~680, SSG 484 | — | 0 | 3 | +0.678 / +0.495 | +0.259 |
-| `rmtest_2151` | YM2151, save state | 2026-11-29 (recognition settings in the source, none in the `.qsf`) | 3826.4 (project 4003.5) | FM section 3647.6 (bank 217.7, 140 of them MLAB) | 3233 | 0 | 1 | +0.866 / +0.814 | +0.109 |
+| `rmtest_2151` | YM2151 through the `rmYM2151` wrapper, save state | 2026-12-14, release 1.1 (2026-11-29 without the wrapper: 3826.4 (project 4003.5), 3233 registers, +0.866 / +0.814, hold +0.109) | 3834.8 (project 4014) | wrapper 18.9, chip 3815.9, FM section 3643.8 | 3273 | 0 | 1 | +0.538 / +0.751 | +0.223 |
 
-- OPL models, builds of 2026-12-10 (recognition settings in the source), chip instance: `rmtest_3812` (YM3812, save state)
-  **1401.7** ALM, 975 registers, 0 M10K, 1 DSP, setup +1.372 / +1.154 ns, hold +0.336; `rmtest_3526` (YM3526, save state)
-  1390.4 ALM, 976 registers, +1.137 / +0.984 ns, hold +0.225; `rmtest_3812noss` (`HAS_SS = 0`) 713.1 ALM, 813 registers,
-  +1.171 / +0.930 ns; `rmtest_3812vol` (`HAS_VOL = 1`, volumes from pins) 1489.4 ALM, 1036 registers, 2 DSP, +1.183 /
-  +1.003 ns; `rmtest_3812volk` (`HAS_VOL = 1`, volumes tied to 1) 1454.2 ALM, 2 DSP, +0.873 / +0.793 ns. The OPN/OPM
+- OPL models, builds of 2026-12-15, after the correction of the KSL codes and of the feedback (recognition settings in
+  the source), chip instance: `rmtest_3812` (YM3812, save state) **1409.0** ALM, 977 registers, 0 M10K, 1 DSP, setup
+  +1.394 / +1.303 ns, hold +0.330; `rmtest_3526` (YM3526, save state) 1397.9 ALM, 962 registers, +1.189 / +1.468 ns, hold +0.315;
+  `rmtest_3812noss` (`HAS_SS = 0`) 715.5 ALM, 815 registers, +1.863 / +1.619 ns; `rmtest_3812vol` (`HAS_VOL = 1`, volumes
+  from pins) 1479.4 ALM, 1061 registers, 2 DSP, +0.990 / +0.773 ns; `rmtest_3812volk` (`HAS_VOL = 1`, volumes tied to 1)
+  1452.3 ALM, 2 DSP, +1.498 / +1.174 ns. (The builds of 2026-12-10, before the correction: 1401.7, 1390.4, 713.1, 1489.4,
+  1454.2 ALM.) The OPN/OPM
   section is not in these netlists; with `HAS_VOL = 0` the volume control costs nothing.
 - When the OPL section was added (2026-12-10) the five earlier models were compiled with the RTL before and after, same
   project files: fit reports identical to the last decimal (chip instance 2080.9, 2328.6, 5589.7, 5533.8, 3826.4 ALM for
@@ -153,10 +155,11 @@ the first noise samples after a key-on at NFRQ 28-31 not probed again after the 
 not repeated on the current RTL: probes D1-D44, the save state at 48 MHz and its negative controls. Nearly
 the whole model is `[NO MANUFACTURER SOURCE]`: the catalogue sheet gives pins and register names only.
 
-YM3812 / YM3526 (docs/09-opl-behaviour.md §11, docs/10-opl-design.md): on four points the reference departs from the
+YM3812 / YM3526 (docs/09-opl-behaviour.md §11, docs/10-opl-design.md): on six points the reference departs from the
 Yamaha manual and the core follows the manual (rate key scaling with NOTE SEL, decay and release speed at rates 48-63,
-release rate, CSM); three details of those points are choices, because the manual gives no instant (the position of
-the doubled steps inside four samples, the instant NOTE SEL is read, the length of the CSM key). The tremolo and
+release rate, CSM, the KSL codes, the scale of the feedback); four details of those points are choices, because the
+manual does not give them (the position of the doubled steps inside four samples, the instant NOTE SEL is read, the
+length of the CSM key, which outputs the feedback sums). The tremolo and
 vibrato rates (3.70 Hz, 6.07 Hz) and the behaviour with out-of-specification bus timing are those of the reference.
 The TEST bits of `$01` and the serial output pins for the external DAC are not implemented (the output is the 16-bit
 sample). To be confirmed on a real chip: everything marked `[NO MANUFACTURER SOURCE]` in docs/08-opl-sources.md §6.
@@ -180,3 +183,6 @@ sample). To be confirmed on a real chip: everything marked `[NO MANUFACTURER SOU
 | 2026-11-25 | recognition settings moved into the source as module attributes (0 M10K with no project setting); prescaler addresses on the models without pins documented as honoured; SSG-EG pending-write selection turned into a tournament (YM2610 from −0.086 to +0.375 ns at −40 °C) |
 | 2026-11-26/29 | YM2151 (OPM): measured at the pins of a reference and written as a model of the same core; noise generator and noise byte rewritten on 2026-11-29 |
 | 2026-12-09/10 | YM3812 (OPL2) and YM3526 (OPL): a section of their own inside the same core, measured on a reference at every clock, the Yamaha manual followed where the reference departs from it, per-voice volume, save state; the five earlier models identical to the last decimal after the fitter |
+| 2026-12-14 | release 1.1 — YM2151: the `rmYM2151` wrapper with the internal reset. Found by a clock-level comparison with a software model of the chip and confirmed here: the operator state went to rest only with a reset seen for 40 ticks while the clock enable ran, so after power-on with no reset, a reset with the clock enable stopped or a short one the chip played at full scale as soon as the channels were routed. The wrapper holds the chip in reset for 127 clock enables; with a proper reset the outputs are identical at every clock, the save-state map is unchanged (the count in bits 10-4 of word `0x224`). `rmYM2203.sv` and the other models are untouched. New public bench `make test_2151` (six checks). Three known behaviours documented and left as they are (`docs/07-opm-2151.md`, section 15): one sample of latency with 13 to 25 clocks per clock enable, no output below 13, no power-on mask on the YM2151 |
+| 2026-12-14 | release 1.1, timer A — YM2151: the period of timer A was one step (64 chip clocks) longer than the data sheet says (64 x (1024 - NA + 1) instead of 64 x (1024 - NA)): the reload after an overflow did not count a step. Found by comparing the writes of a sound program with those of a software emulation, confirmed here (14,400 chip clocks instead of 14,336 with NA = 800) and corrected: one expression in `rmYM2203.sv`, constant for the other models. The first overflow after a load and timer B are unchanged. New check R6 in `make test_2151` (six checks). The six projects of the other models (`rmtest`, `rmtest_2612`, `rmtest_2610`, `rmtest_2608`, `rmtest_3812`, `rmtest_3526`) rebuilt with the new file: fit reports identical to the earlier ones |
+| 2026-12-15 | release 1.1, OPL — YM3812 and YM3526: the KSL codes 01 and 10 and the scale of the feedback now follow the Yamaha manual (Tables 3-4 and 3-8) instead of the reference: 01 = 3 dB/octave, 10 = 1.5 dB/octave; feedback = the 14-bit sum of the last two outputs of operator 1 `>> (9 - FB)`, where it was the sum truncated to 13 bits `>> (10 - FB)`. Found on the music of a game by replaying the same register writes, voice by voice, on the core and on an independent software implementation of the chip. The comparison with the reference (macro `RM_OPL_REF`) is unchanged; public bench: 22 new checks |
